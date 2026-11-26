@@ -1,6 +1,6 @@
 # MiniLLM Gateway
 
-MiniLLM Gateway is a lightweight, distributed API Gateway for Large Language Models. It features a custom load balancer, real-time worker registry, and a stunning built-in glassmorphic web dashboard to monitor your traffic and chat with your models.
+MiniLLM Gateway is a lightweight, distributed API Gateway for Large Language Models. It features a custom load balancer, real-time worker registry, and a built-in web dashboard to monitor your traffic and chat with your models.
 
 ## Features
 - **Least-Busy Request Routing**: The Gateway routes incoming requests to the worker with the smallest queue depth.

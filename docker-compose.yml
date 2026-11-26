@@ -1,8 +1,6 @@
-version: '3.8'
-
 services:
   gateway:
-    build: 
+    build:
       context: .
       dockerfile: docker/Dockerfile
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
@@ -13,19 +11,28 @@ services:
       - GATEWAY_PORT=8000
       - GATEWAY_API_KEYS=${GATEWAY_API_KEYS:-}
       - WORKER_SHARED_SECRET=${WORKER_SHARED_SECRET:-secret-placeholder}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:8000}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
 
   worker:
-    build: 
+    build:
       context: .
       dockerfile: docker/Dockerfile
     command: ["python", "-m", "app.worker"]
     depends_on:
-      - gateway
+      gateway:
+        condition: service_healthy
     deploy:
       replicas: 3
     environment:
       - WORKER_GATEWAY_URL=http://gateway:8000
-      - API_BASE_URL=${API_BASE_URL}
-      - API_KEY=${API_KEY}
-      - GATEWAY_API_KEYS=${GATEWAY_API_KEYS}
-      - WORKER_SHARED_SECRET=${WORKER_SHARED_SECRET}
+      - INFERENCE_ENGINE=${INFERENCE_ENGINE:-mock}
+      - OLLAMA_URL=${OLLAMA_URL:-http://host.docker.internal:11434}
+      - API_BASE_URL=${API_BASE_URL:-https://api.openai.com/v1}
+      - API_KEY=${API_KEY:-sk-placeholder}
+      - WORKER_SHARED_SECRET=${WORKER_SHARED_SECRET:-secret-placeholder}

@@ -48,6 +48,10 @@ def release_worker(name: str):
     if name in workers:
         workers[name]["inflight"] = max(0, workers[name].get("inflight", 0) - 1)
 
+def mark_worker_offline(name: str):
+    if name in workers:
+        workers[name]["status"] = "OFFLINE"
+
 def prune_stale_workers() -> List[str]:
     current_time = time.time()
     stale = [
@@ -75,7 +79,7 @@ def record_metrics(success: bool, latency_ms: float):
         metrics["failed_requests"] += 1
 
 def get_metrics() -> Dict[str, Any]:
-    active = sum(w.get("active_requests", 0) for w in workers.values() if w["status"] == "ready")
+    active = sum(w.get("inflight", 0) for w in workers.values() if w.get("status") == "ready")
     avg_latency = 0
     if metrics["successful_requests"] > 0:
         avg_latency = metrics["total_latency_ms"] / metrics["successful_requests"]

@@ -15,7 +15,19 @@ router = APIRouter()
 security = HTTPBearer(auto_error=False)
 
 # Shared client
-http_client = httpx.AsyncClient()
+http_client: httpx.AsyncClient | None = None
+
+def get_http_client() -> httpx.AsyncClient:
+    global http_client
+    if http_client is None or http_client.is_closed:
+        http_client = httpx.AsyncClient()
+    return http_client
+
+async def close_http_client():
+    global http_client
+    if http_client is not None and not http_client.is_closed:
+        await http_client.aclose()
+        http_client = None
 
 def verify_client_key(credentials: HTTPAuthorizationCredentials = Depends(security)):
     keys = [k.strip() for k in settings.gateway_api_keys.split(",") if k.strip()]
@@ -23,7 +35,7 @@ def verify_client_key(credentials: HTTPAuthorizationCredentials = Depends(securi
         return
     if not credentials:
         raise HTTPException(status_code=401, detail="Missing authorization header")
-    if credentials.credentials not in keys:
+    if not any(hmac.compare_digest(credentials.credentials.encode(), k.encode()) for k in keys):
         raise HTTPException(status_code=401, detail="Invalid API key")
 
 def verify_worker(x_worker_secret: str = Header(None)):
@@ -75,12 +87,16 @@ async def chat_completions(request: ChatCompletionRequest):
         worker_data = registry.workers[worker_name]
         worker_url = f"http://{worker_data['host']}:{worker_data['port']}/generate"
         
+        is_stream = bool(request.stream)
+        client = get_http_client()
         try:
-            req = http_client.build_request("POST", worker_url, json=request.model_dump(), timeout=120.0)
-            response = await http_client.send(req, stream=request.stream)
+            req = client.build_request("POST", worker_url, json=request.model_dump(), timeout=120.0)
+            response = await client.send(req, stream=is_stream)
             
             if response.status_code >= 500:
-                registry.workers[worker_name]["status"] = "OFFLINE"
+                if is_stream:
+                    await response.aclose()
+                registry.mark_worker_offline(worker_name)
                 registry.release_worker(worker_name)
                 last_error_msg = f"Worker {worker_name} returned {response.status_code}"
                 last_status = 502
@@ -89,15 +105,19 @@ async def chat_completions(request: ChatCompletionRequest):
             if response.status_code >= 400:
                 registry.record_metrics(success=False, latency_ms=(time.time() - start_time) * 1000)
                 registry.release_worker(worker_name)
-                if request.stream:
-                    await response.aread()
                 try:
-                    body = response.json()
-                except Exception:
-                    body = response.text
+                    if is_stream:
+                        await response.aread()
+                    try:
+                        body = response.json()
+                    except Exception:
+                        body = response.text
+                finally:
+                    if is_stream:
+                        await response.aclose()
                 raise HTTPException(status_code=response.status_code, detail=body)
 
-            if request.stream:
+            if is_stream:
                 async def proxy_stream():
                     try:
                         async for chunk in response.aiter_raw():
@@ -120,7 +140,7 @@ async def chat_completions(request: ChatCompletionRequest):
                 return resp_json
 
         except httpx.RequestError as e:
-            registry.workers[worker_name]["status"] = "OFFLINE"
+            registry.mark_worker_offline(worker_name)
             registry.release_worker(worker_name)
             last_error_msg = f"Worker {worker_name} unreachable: {str(e)}"
             last_status = 502

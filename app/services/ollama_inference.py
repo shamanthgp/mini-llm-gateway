@@ -8,6 +8,24 @@ from app.services.inference import InferenceEngine
 from app.schemas import ChatCompletionRequest, ChatCompletionResponse, ChatCompletionChoice, ChatMessage
 from app.config import settings
 
+def _normalize_content(content) -> str:
+    """Coerce OpenAI message content (str, list of blocks, or None) to a plain string for Ollama."""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, dict) and item.get("type") == "text":
+                parts.append(str(item.get("text", "")))
+            elif isinstance(item, str):
+                parts.append(item)
+            else:
+                parts.append(json.dumps(item))
+        return "\n".join(p for p in parts if p)
+    return str(content)
+
 class OllamaInferenceEngine(InferenceEngine):
     def __init__(self, worker_name: str):
         self.worker_name = worker_name
@@ -23,8 +41,8 @@ class OllamaInferenceEngine(InferenceEngine):
             
         payload = {
             "model": request.model,
-            "messages": [{"role": m.role, "content": m.content} for m in request.messages],
-            "stream": request.stream
+            "messages": [{"role": m.role, "content": _normalize_content(m.content)} for m in request.messages],
+            "stream": bool(request.stream)
         }
         if options:
             payload["options"] = options

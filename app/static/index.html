@@ -3,29 +3,36 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MiniLLM Gateway Dashboard</title>
+    <title>MiniLLM Gateway</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/styles.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
 </head>
 <body>
     <div class="app-container">
         <aside class="sidebar">
-            <div class="logo">MiniLLM Gateway</div>
-            <div style="padding: 0 1rem 1rem 1rem;">
-                <input type="password" id="api-key-input" placeholder="Gateway API Key..." class="glass-select" style="width: 100%; box-sizing: border-box; font-size: 0.85rem; padding: 0.5rem;">
+            <div class="logo">
+                <span class="logo-dot" aria-hidden="true"></span>
+                MiniLLM Gateway
+            </div>
+            <div class="key-field">
+                <label for="api-key-input">API key</label>
+                <input type="password" id="api-key-input" placeholder="Gateway key" class="field" autocomplete="off">
             </div>
             <nav>
                 <button class="nav-item active" data-tab="chat">
-                    <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
                     Chat
                 </button>
                 <button class="nav-item" data-tab="workers">
-                    <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
                     Workers
                 </button>
                 <button class="nav-item" data-tab="metrics">
-                    <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
                     Metrics
                 </button>
             </nav>
@@ -35,10 +42,10 @@
             <!-- CHAT VIEW -->
             <section id="chat-view" class="view active">
                 <header class="view-header">
-                    <h2>Chat Console</h2>
+                    <h2>Chat</h2>
                     <div class="header-actions">
-                        <input type="text" id="model-select" class="glass-select" value="gpt-4o" title="Type 'gpt-3.5-turbo' for Mock, 'ollama-qwen' for Ollama, or any valid API model (e.g., 'gpt-4o', 'claude-3-opus')" style="width: 250px;">
-                        <button id="clear-btn" class="glass-btn">Clear</button>
+                        <input type="text" id="model-select" class="field mono" value="gpt-4o" aria-label="Model" spellcheck="false" title="gpt-3.5-turbo routes to the mock engine, ollama-* to Ollama, anything else to the cloud API">
+                        <button id="clear-btn" class="btn">Clear chat</button>
                     </div>
                 </header>
                 <div class="chat-container">
@@ -46,24 +53,24 @@
                         <!-- Messages go here -->
                         <div class="message assistant">
                             <div class="avatar">AI</div>
-                            <div class="content">Hello! I am connected to the LLM Gateway. How can I help?</div>
+                            <div class="content">Connected to the gateway. Pick a model above and send a message.</div>
                         </div>
                     </div>
                     <div class="input-area">
                         <form id="chat-form">
-                            <input type="text" id="chat-input" placeholder="Type your message..." autocomplete="off">
-                            <button type="submit" id="send-btn">
-                                <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                            <input type="text" id="chat-input" placeholder="Message" autocomplete="off" aria-label="Message">
+                            <button type="submit" id="send-btn" aria-label="Send">
+                                <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
                             </button>
                         </form>
                     </div>
                 </div>
-                <!-- Request Debug Panel -->
+                <!-- Request debug panel -->
                 <div class="debug-panel">
-                    <h3>Request Debugging</h3>
+                    <span class="debug-title">Last request</span>
                     <div class="debug-stats">
-                        <span id="debug-req-id">-</span>
-                        <span id="debug-latency">-</span>
+                        <span><span class="meta-label">ID</span><span id="debug-req-id" class="mono">-</span></span>
+                        <span><span class="meta-label">Latency</span><span id="debug-latency" class="mono">-</span></span>
                     </div>
                 </div>
             </section>
@@ -71,54 +78,62 @@
             <!-- WORKERS VIEW -->
             <section id="workers-view" class="view hidden">
                 <header class="view-header">
-                    <h2>Worker Registry</h2>
-                    <button id="refresh-workers" class="glass-btn">Refresh</button>
+                    <h2>Workers</h2>
+                    <button id="refresh-workers" class="btn">Refresh</button>
                 </header>
-                <div class="table-container glass-panel">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Worker ID</th>
-                                <th>Host:Port</th>
-                                <th>Model</th>
-                                <th>Status</th>
-                                <th>Active Requests</th>
-                                <th>Uptime</th>
-                            </tr>
-                        </thead>
-                        <tbody id="workers-tbody">
-                            <!-- Populated via JS -->
-                        </tbody>
-                    </table>
+                <div class="view-body">
+                    <div class="table-container panel">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Worker</th>
+                                    <th>Address</th>
+                                    <th>Model</th>
+                                    <th>Status</th>
+                                    <th class="num">In flight</th>
+                                    <th class="num">Uptime</th>
+                                </tr>
+                            </thead>
+                            <tbody id="workers-tbody">
+                                <!-- Populated via JS -->
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </section>
 
             <!-- METRICS VIEW -->
             <section id="metrics-view" class="view hidden">
                 <header class="view-header">
-                    <h2>Global Metrics</h2>
-                    <button id="refresh-metrics" class="glass-btn">Refresh</button>
+                    <h2>Metrics</h2>
+                    <button id="refresh-metrics" class="btn">Refresh</button>
                 </header>
-                <div class="metrics-grid">
-                    <div class="metric-card glass-panel">
-                        <h3>Total Requests</h3>
-                        <div class="metric-value" id="metric-total">0</div>
-                    </div>
-                    <div class="metric-card glass-panel">
-                        <h3>Successful</h3>
-                        <div class="metric-value" id="metric-success">0</div>
-                    </div>
-                    <div class="metric-card glass-panel">
-                        <h3>Failed</h3>
-                        <div class="metric-value error" id="metric-failed">0</div>
-                    </div>
-                    <div class="metric-card glass-panel">
-                        <h3>Avg Latency (ms)</h3>
-                        <div class="metric-value" id="metric-latency">0</div>
-                    </div>
-                    <div class="metric-card glass-panel">
-                        <h3>Active Requests</h3>
-                        <div class="metric-value" id="metric-active">0</div>
+                <div class="view-body">
+                    <div class="metrics-grid">
+                        <div class="metric-card panel wide key">
+                            <h3>Average latency</h3>
+                            <div class="metric-value"><span id="metric-latency">0</span><span class="unit">ms</span></div>
+                        </div>
+                        <div class="metric-card panel wide">
+                            <h3>Success rate</h3>
+                            <div class="metric-value"><span id="metric-rate">-</span><span class="unit">%</span></div>
+                        </div>
+                        <div class="metric-card panel">
+                            <h3>Total requests</h3>
+                            <div class="metric-value" id="metric-total">0</div>
+                        </div>
+                        <div class="metric-card panel">
+                            <h3>Succeeded</h3>
+                            <div class="metric-value" id="metric-success">0</div>
+                        </div>
+                        <div class="metric-card panel">
+                            <h3>Failed</h3>
+                            <div class="metric-value error" id="metric-failed">0</div>
+                        </div>
+                        <div class="metric-card panel">
+                            <h3>In flight</h3>
+                            <div class="metric-value" id="metric-active">0</div>
+                        </div>
                     </div>
                 </div>
             </section>

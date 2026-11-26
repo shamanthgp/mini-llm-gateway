@@ -9,6 +9,20 @@ document.addEventListener('DOMContentLoaded', () => {
         localStorage.setItem('gateway_api_key', e.target.value.trim());
     });
     
+    function esc(value) {
+        return String(value).replace(/[&<>"']/g, (c) => (
+            { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+        ));
+    }
+
+    function renderMarkdown(text) {
+        const rawHtml = typeof marked !== 'undefined' ? marked.parse(text || '') : esc(text || '');
+        if (typeof DOMPurify !== 'undefined') {
+            return DOMPurify.sanitize(rawHtml);
+        }
+        return esc(text || '');
+    }
+
     function getHeaders() {
         const headers = { 'Content-Type': 'application/json' };
         const key = localStorage.getItem('gateway_api_key');
@@ -49,7 +63,7 @@ document.addEventListener('DOMContentLoaded', () => {
         msgDiv.className = `message ${role}`;
         msgDiv.innerHTML = `
             <div class="avatar">${role === 'user' ? 'U' : 'AI'}</div>
-            <div class="content">${marked.parse(content || '')}</div>
+            <div class="content">${renderMarkdown(content)}</div>
         `;
         messagesArea.appendChild(msgDiv);
         messagesArea.scrollTop = messagesArea.scrollHeight;
@@ -109,11 +123,11 @@ document.addEventListener('DOMContentLoaded', () => {
                             if (data.error) throw new Error(data.error.message || data.error);
                             if (data.choices && data.choices[0].delta && data.choices[0].delta.content) {
                                 aiText += data.choices[0].delta.content;
-                                contentDiv.innerHTML = marked.parse(aiText);
+                                contentDiv.innerHTML = renderMarkdown(aiText);
                                 messagesArea.scrollTop = messagesArea.scrollHeight;
                             }
                             
-                            document.getElementById('debug-req-id').textContent = `Req: ${data.id || '-'}`;
+                            document.getElementById('debug-req-id').textContent = `${data.id || '-'}`;
                             document.getElementById('debug-latency').textContent = `${Date.now() - startTime}ms`;
                         } catch (e) {
                             if (e.message !== "Unexpected end of JSON input" && !e.message.includes("JSON")) {
@@ -125,7 +139,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             messages.push({ role: 'assistant', content: aiText });
         } catch (error) {
-            contentDiv.innerHTML = `<span style="color:var(--error)">${error.message}</span>`;
+            contentDiv.innerHTML = `<span style="color:var(--negative)">${esc(error.message)}</span>`;
             document.getElementById('debug-req-id').textContent = 'Failed';
         }
     });
@@ -133,7 +147,7 @@ document.addEventListener('DOMContentLoaded', () => {
     clearBtn.addEventListener('click', () => {
         messages = [];
         messagesArea.innerHTML = '';
-        appendMessage('assistant', 'Conversation cleared.');
+        appendMessage('assistant', 'Chat cleared.');
     });
 
     // Workers Dashboard
@@ -145,22 +159,28 @@ document.addEventListener('DOMContentLoaded', () => {
             const tbody = document.getElementById('workers-tbody');
             tbody.innerHTML = '';
             
-            Object.entries(data.workers).forEach(([name, w]) => {
+            const entries = Object.entries(data.workers);
+            if (entries.length === 0) {
+                tbody.innerHTML = '<tr class="empty-row"><td colspan="6">No workers registered</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = entries.map(([name, w]) => {
                 const isReady = w.status === 'ready';
                 const statusClass = isReady ? 'status-ready' : 'status-offline';
                 const uptime = w.uptime ? `${(w.uptime / 60).toFixed(1)}m` : '-';
-                
-                tbody.innerHTML += `
+
+                return `
                     <tr>
-                        <td>${name}</td>
-                        <td>${w.host}:${w.port}</td>
-                        <td>${w.model_name || 'N/A'}</td>
-                        <td><span class="status-badge ${statusClass}">${w.status.toUpperCase()}</span></td>
-                        <td>${w.active_requests}</td>
-                        <td>${uptime}</td>
+                        <td>${esc(name)}</td>
+                        <td class="mono-cell">${esc(w.host)}:${esc(w.port)}</td>
+                        <td class="mono-cell">${esc(w.model_name || 'N/A')}</td>
+                        <td><span class="status ${statusClass}">${esc(w.status)}</span></td>
+                        <td class="num">${esc(w.active_requests)}</td>
+                        <td class="num">${esc(uptime)}</td>
                     </tr>
                 `;
-            });
+            }).join('');
         } catch (e) {
             console.error('Failed to fetch workers', e);
         }
@@ -178,6 +198,9 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('metric-failed').textContent = data.failed_requests;
             document.getElementById('metric-latency').textContent = Math.round(data.avg_latency_ms);
             document.getElementById('metric-active').textContent = data.active_requests;
+            const finished = data.successful_requests + data.failed_requests;
+            document.getElementById('metric-rate').textContent =
+                finished > 0 ? (data.successful_requests / finished * 100).toFixed(1) : '-';
         } catch (e) {
             console.error('Failed to fetch metrics', e);
         }

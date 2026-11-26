@@ -37,7 +37,7 @@ async def generate(request: ChatCompletionRequest, response: Response):
         if request.model == "gpt-3.5-turbo":
             result = await mock_engine.generate(request)
         elif request.model.startswith("ollama-"):
-            request.model = request.model.replace("ollama-", "")
+            request.model = request.model.removeprefix("ollama-")
             result = await ollama_engine.generate(request)
         else:
             result = await api_engine.generate(request)
@@ -63,9 +63,9 @@ async def generate(request: ChatCompletionRequest, response: Response):
         raise
 
 async def send_heartbeat():
-    while True:
-        try:
-            async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient() as client:
+        while True:
+            try:
                 host = settings.worker_host if settings.worker_host != "0.0.0.0" else socket.gethostname()
                 payload = {
                     "worker_name": WORKER_NAME,
@@ -79,10 +79,10 @@ async def send_heartbeat():
                 headers = {"X-Worker-Secret": settings.worker_shared_secret}
                 await client.post(f"{settings.worker_gateway_url}/worker/heartbeat", json=payload, headers=headers, timeout=5.0)
                 # Removed print statement to avoid spamming the terminal logs
-        except Exception as e:
-            print(f"[{WORKER_NAME}] Failed to send heartbeat to {settings.worker_gateway_url}: {e}")
-            
-        await asyncio.sleep(5)
+            except Exception as e:
+                print(f"[{WORKER_NAME}] Failed to send heartbeat to {settings.worker_gateway_url}: {e}")
+                
+            await asyncio.sleep(5)
 
 
 

@@ -113,3 +113,52 @@ def test_no_retry_on_4xx():
     # Should not mark OFFLINE for 429
     assert workers["worker1"]["status"] == "ready"
     assert metrics["failed_requests"] == initial_failed + 1
+
+def test_pruned_worker_during_inflight_no_keyerror():
+    from app.registry import update_worker_status, workers
+    workers.clear()
+    update_worker_status("worker1", "localhost", 8001, "ready", 0, "dummy", 10.0)
+
+    def prune_and_fail(*args, **kwargs):
+        workers.clear()
+        raise httpx.ConnectError("Connection refused")
+
+    with patch("httpx.AsyncClient.send", side_effect=prune_and_fail):
+        response = client.post("/v1/chat/completions", json={"model": "dummy", "messages": []})
+
+    assert response.status_code == 502
+
+def test_stream_error_closes_upstream_response():
+    from app.registry import update_worker_status, workers
+    workers.clear()
+    update_worker_status("worker1", "localhost", 8001, "ready", 0, "dummy", 10.0)
+
+    closed = {"count": 0}
+
+    class MockStreamErrorResponse:
+        def __init__(self, status_code):
+            self.status_code = status_code
+            self.text = "error"
+
+        def json(self):
+            return {"error": "bad"}
+
+        async def aread(self):
+            pass
+
+        async def aclose(self):
+            closed["count"] += 1
+
+    with patch("httpx.AsyncClient.send", return_value=MockStreamErrorResponse(500)):
+        response = client.post("/v1/chat/completions", json={"model": "dummy", "messages": [], "stream": True})
+
+    assert response.status_code == 502
+    assert closed["count"] == 1
+
+    update_worker_status("worker1", "localhost", 8001, "ready", 0, "dummy", 10.0)
+    closed["count"] = 0
+    with patch("httpx.AsyncClient.send", return_value=MockStreamErrorResponse(400)):
+        response = client.post("/v1/chat/completions", json={"model": "dummy", "messages": [], "stream": True})
+
+    assert response.status_code == 400
+    assert closed["count"] == 1

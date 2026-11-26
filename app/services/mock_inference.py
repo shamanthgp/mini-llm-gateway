@@ -18,8 +18,8 @@ class MockInferenceEngine(InferenceEngine):
         
         if request.stream:
             async def stream_generator() -> AsyncGenerator[str, None]:
-                response_text = f"Hello! Streaming is now working beautifully across the network."
-                words = response_text.split(" ")
+                base_words = "Hello! Streaming is now working beautifully across the network.".split(" ")
+                words = [base_words[i % len(base_words)] for i in range(tokens_to_gen)]
                 for word in words:
                     await asyncio.sleep(random.uniform(0.05, 0.2))
                     chunk = {

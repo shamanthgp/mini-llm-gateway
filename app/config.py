@@ -1,4 +1,4 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     gateway_host: str = "0.0.0.0"
@@ -21,8 +21,6 @@ class Settings(BaseSettings):
     worker_allowed_hosts: str = ""
     cors_origins: str = "http://localhost:8000"
     
-    class Config:
-        env_file = ".env"
-        extra = "ignore"
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 settings = Settings()

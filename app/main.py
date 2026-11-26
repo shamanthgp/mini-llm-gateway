@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 import asyncio
 from contextlib import asynccontextmanager
 
-from app.routes import router
+from app.routes import router, close_http_client
 from app.registry import prune_stale_workers
 from app.config import settings
 
@@ -23,8 +23,15 @@ async def lifespan(app: FastAPI):
     if not keys:
         print("WARNING: GATEWAY_API_KEYS is empty. Gateway is running without client authentication!")
     task = asyncio.create_task(background_pruner())
-    yield
-    task.cancel()
+    try:
+        yield
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        await close_http_client()
 
 app = FastAPI(title="Mini LLM Gateway", lifespan=lifespan)
 

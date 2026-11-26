@@ -86,3 +86,67 @@ async def test_api_inference_sse_error_quotes():
         parsed = json.loads(data_str)
         assert parsed["error"]["message"] == 'API Error 500: Error with "quotes"'
         assert parsed["error"]["type"] == "api_error"
+
+@pytest.mark.asyncio
+async def test_mock_inference_streaming_respects_max_tokens():
+    engine = MockInferenceEngine("test-worker")
+    req = ChatCompletionRequest(
+        model="gpt-3.5-turbo",
+        messages=[ChatMessage(role="user", content="hi")],
+        max_tokens=4,
+        stream=True,
+    )
+    gen = await engine.generate(req)
+    chunks = [c async for c in gen]
+    # 4 token chunks + 1 stop chunk + 1 [DONE]
+    assert len(chunks) == 6
+    assert chunks[-1] == "data: [DONE]\n\n"
+
+@pytest.mark.asyncio
+async def test_ollama_inference_normalizes_content_and_stream():
+    from app.services.ollama_inference import OllamaInferenceEngine
+
+    engine = OllamaInferenceEngine("test-worker")
+    req = ChatCompletionRequest(
+        model="llama3",
+        messages=[
+            ChatMessage(role="user", content=[{"type": "text", "text": "hello"}]),
+            ChatMessage(role="assistant", content=None),
+        ],
+        stream=None,
+    )
+
+    class MockResp:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": "world"}}
+
+    with patch("httpx.AsyncClient.post", return_value=MockResp()) as mock_post:
+        resp = await engine.generate(req)
+        payload = mock_post.call_args[1]["json"]
+        assert payload["messages"][0]["content"] == "hello"
+        assert payload["messages"][1]["content"] == ""
+        assert payload["stream"] is False
+        assert resp["choices"][0]["message"]["content"] == "world"
+
+def test_worker_ollama_prefix_removal():
+    from fastapi.testclient import TestClient
+    from app.worker import app as worker_app
+
+    w_client = TestClient(worker_app)
+
+    async def fake_generate(req):
+        return {"model": req.model, "choices": []}
+
+    with patch("app.worker.ollama_engine.generate", side_effect=fake_generate):
+        resp = w_client.post(
+            "/generate",
+            json={"model": "ollama-llama-ollama-test", "messages": [{"role": "user", "content": "hi"}]},
+        )
+
+    assert resp.status_code == 200
+    assert resp.json()["model"] == "llama-ollama-test"
