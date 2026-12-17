@@ -44,7 +44,7 @@ If you do not want to pay for API usage, you can use these free alternatives by 
 **Option A: Groq (Lightning Fast & Free)**
 * `API_BASE_URL=https://api.groq.com/openai/v1`
 * `API_KEY=gsk_your_free_groq_key`
-* **Models to type in UI**: `llama-3.1-8b-instant`, `mixtral-8x7b-32768`
+* **Models to type in UI**: `qwen/qwen3.8-27b`, `llama-3.1-8b-instant`
 
 **Option B: OpenRouter (Free Tier Models)**
 * `API_BASE_URL=https://openrouter.ai/api/v1`
@@ -69,11 +69,13 @@ If you do not want to pay for API usage, you can use these free alternatives by 
    API_BASE_URL=https://api.openai.com/v1
    API_KEY=sk-your-api-key-here
    
-   # Security
-   GATEWAY_API_KEYS=key1,key2
-   WORKER_SHARED_SECRET=my-secret-token
+   # Security (generate strong random tokens, e.g. `openssl rand -hex 32`)
+   GATEWAY_API_KEYS=replace-with-random-client-key
+   ALLOW_UNAUTHENTICATED=false
+   WORKER_SHARED_SECRET=replace-with-random-worker-secret
    WORKER_ALLOWED_HOSTS=
    CORS_ORIGINS=http://localhost:8000
+   GATEWAY_BIND_IP=127.0.0.1
    ```
 
 2. **Run the Cluster**:

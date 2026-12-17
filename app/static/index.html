@@ -3,13 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
     <title>MiniLLM Gateway</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/styles.css">
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js" integrity="sha384-H+hy9ULve6xfxRkWIh/YOtvDdpXgV2fmAGQkIDTxIgZwNoaoBal14Di2YTMR6MzR" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js" integrity="sha384-eEu5CTj3qGvu9PdJuS+YlkNi7d2XxQROAFYOr59zgObtlcux1ae1Il3u7jvdCSWu" crossorigin="anonymous"></script>
 </head>
 <body>
     <div class="app-container">
@@ -19,7 +20,7 @@
                 MiniLLM Gateway
             </div>
             <div class="key-field">
-                <label for="api-key-input">API key</label>
+                <label for="api-key-input">Gateway API key</label>
                 <input type="password" id="api-key-input" placeholder="Gateway key" class="field" autocomplete="off">
             </div>
             <nav>
@@ -109,6 +110,7 @@
                     <button id="refresh-metrics" class="btn">Refresh</button>
                 </header>
                 <div class="view-body">
+                    <p id="metrics-error" class="error-text metrics-error" hidden></p>
                     <div class="metrics-grid">
                         <div class="metric-card panel wide key">
                             <h3>Average latency</h3>
@@ -139,6 +141,6 @@
             </section>
         </main>
     </div>
-    <script src="/static/script.js"></script>
+    <script src="/static/script.js?v=2"></script>
 </body>
 </html>

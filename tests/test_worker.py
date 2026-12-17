@@ -1,9 +1,23 @@
-import pytest
 import json
 from unittest.mock import patch
+import pytest
+from fastapi.testclient import TestClient
+from app.config import settings
 from app.services.mock_inference import MockInferenceEngine
 from app.services.api_inference import ApiInferenceEngine
 from app.schemas import ChatCompletionRequest, ChatMessage
+
+
+@pytest.fixture(autouse=True)
+def restore_worker_settings():
+    orig_secret = settings.worker_shared_secret
+    orig_key = settings.api_key
+    settings.worker_shared_secret = "test-worker-secret-0123456789abcdef"
+    settings.api_key = "test-upstream-api-key"
+    yield
+    settings.worker_shared_secret = orig_secret
+    settings.api_key = orig_key
+
 
 @pytest.mark.asyncio
 async def test_mock_inference():
@@ -14,11 +28,11 @@ async def test_mock_inference():
     assert "[MOCK]" not in resp["choices"][0]["message"]["content"]
     assert "test-worker" not in resp["choices"][0]["message"]["content"]
 
+
 @pytest.mark.asyncio
 async def test_api_inference_params_and_pass_through():
     engine = ApiInferenceEngine("test-worker")
-    
-    # Extra field 'tool_calls' and null content
+
     req_data = {
         "model": "gpt-4",
         "messages": [{"role": "assistant", "content": None, "tool_calls": [{"id": "1"}]}],
@@ -27,47 +41,44 @@ async def test_api_inference_params_and_pass_through():
         "stream": False
     }
     req = ChatCompletionRequest(**req_data)
-    
+
     class MockResponse:
         def __init__(self, json_data, status_code=200):
             self._json = json_data
             self.status_code = status_code
-            
+
         def json(self):
             return self._json
-            
+
         def raise_for_status(self):
             if self.status_code >= 400:
                 import httpx
                 request = httpx.Request("POST", "http://test")
                 raise httpx.HTTPStatusError("Error", request=request, response=self)
-    
-    # Fake response with no prefix
+
     fake_resp = {
         "id": "123",
         "choices": [{"message": {"role": "assistant", "content": "hello"}}]
     }
-    
+
     with patch("httpx.AsyncClient.post") as mock_post:
         mock_post.return_value = MockResponse(fake_resp)
         resp = await engine.generate(req)
-        
-        # Assert parameters passed through
+
         call_kwargs = mock_post.call_args[1]
         payload = call_kwargs["json"]
         assert payload["temperature"] == 0.5
         assert payload["max_tokens"] == 200
         assert payload["messages"][0]["tool_calls"] == [{"id": "1"}]
         assert "content" not in payload["messages"][0]
-        
-        # Assert no prefix in response
         assert resp["choices"][0]["message"]["content"] == "hello"
+
 
 @pytest.mark.asyncio
 async def test_api_inference_sse_error_quotes():
     engine = ApiInferenceEngine("test-worker")
     req = ChatCompletionRequest(model="gpt-4", messages=[], stream=True)
-    
+
     class MockStreamContextManager:
         async def __aenter__(self):
             class MockResponse:
@@ -76,16 +87,16 @@ async def test_api_inference_sse_error_quotes():
                 async def aread(self): pass
             return MockResponse()
         async def __aexit__(self, exc_type, exc_val, exc_tb): pass
-        
+
     with patch("httpx.AsyncClient.stream", return_value=MockStreamContextManager()):
         gen = await engine.generate(req)
         chunks = [c async for c in gen]
-        
-        # Parse the JSON from the SSE string: data: {...}\n\n
+
         data_str = chunks[0][6:-2]
         parsed = json.loads(data_str)
         assert parsed["error"]["message"] == 'API Error 500: Error with "quotes"'
         assert parsed["error"]["type"] == "api_error"
+
 
 @pytest.mark.asyncio
 async def test_mock_inference_streaming_respects_max_tokens():
@@ -98,9 +109,9 @@ async def test_mock_inference_streaming_respects_max_tokens():
     )
     gen = await engine.generate(req)
     chunks = [c async for c in gen]
-    # 4 token chunks + 1 stop chunk + 1 [DONE]
     assert len(chunks) == 6
     assert chunks[-1] == "data: [DONE]\n\n"
+
 
 @pytest.mark.asyncio
 async def test_ollama_inference_normalizes_content_and_stream():
@@ -133,8 +144,8 @@ async def test_ollama_inference_normalizes_content_and_stream():
         assert payload["stream"] is False
         assert resp["choices"][0]["message"]["content"] == "world"
 
+
 def test_worker_ollama_prefix_removal():
-    from fastapi.testclient import TestClient
     from app.worker import app as worker_app
 
     w_client = TestClient(worker_app)
@@ -146,6 +157,7 @@ def test_worker_ollama_prefix_removal():
         resp = w_client.post(
             "/generate",
             json={"model": "ollama-llama-ollama-test", "messages": [{"role": "user", "content": "hi"}]},
+            headers={"X-Worker-Secret": settings.worker_shared_secret},
         )
 
     assert resp.status_code == 200

@@ -1,31 +1,66 @@
 document.addEventListener('DOMContentLoaded', () => {
     const apiKeyInput = document.getElementById('api-key-input');
-    
-    if (localStorage.getItem('gateway_api_key')) {
-        apiKeyInput.value = localStorage.getItem('gateway_api_key');
+
+    // Migrate away from persistent localStorage to tab-scoped sessionStorage
+    const legacyKey = localStorage.getItem('gateway_api_key');
+    if (legacyKey) {
+        if (!sessionStorage.getItem('gateway_api_key')) {
+            sessionStorage.setItem('gateway_api_key', legacyKey);
+        }
+        localStorage.removeItem('gateway_api_key');
     }
-    
-    apiKeyInput.addEventListener('input', (e) => {
-        localStorage.setItem('gateway_api_key', e.target.value.trim());
+
+    if (sessionStorage.getItem('gateway_api_key')) {
+        apiKeyInput.value = sessionStorage.getItem('gateway_api_key');
+    }
+
+    function syncApiKey() {
+        const val = apiKeyInput.value.trim();
+        if (val) {
+            sessionStorage.setItem('gateway_api_key', val);
+        } else {
+            sessionStorage.removeItem('gateway_api_key');
+        }
+        return val;
+    }
+
+    ['input', 'change'].forEach((evt) => {
+        apiKeyInput.addEventListener(evt, () => {
+            syncApiKey();
+            if (!document.getElementById('workers-view').classList.contains('hidden')) fetchWorkers();
+            if (!document.getElementById('metrics-view').classList.contains('hidden')) fetchMetrics();
+        });
     });
-    
+
     function esc(value) {
         return String(value).replace(/[&<>"']/g, (c) => (
             { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
         ));
     }
 
+    if (typeof DOMPurify !== 'undefined') {
+        DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+            if (node.tagName === 'A') {
+                node.setAttribute('rel', 'noopener noreferrer');
+            }
+        });
+    }
+
     function renderMarkdown(text) {
         const rawHtml = typeof marked !== 'undefined' ? marked.parse(text || '') : esc(text || '');
         if (typeof DOMPurify !== 'undefined') {
-            return DOMPurify.sanitize(rawHtml);
+            return DOMPurify.sanitize(rawHtml, {
+                FORBID_TAGS: ['style', 'form', 'input', 'textarea', 'select', 'button', 'iframe', 'object', 'embed'],
+                FORBID_ATTR: ['style'],
+                ALLOW_DATA_ATTR: false
+            });
         }
         return esc(text || '');
     }
 
     function getHeaders() {
         const headers = { 'Content-Type': 'application/json' };
-        const key = localStorage.getItem('gateway_api_key');
+        const key = apiKeyInput.value.trim() || sessionStorage.getItem('gateway_api_key');
         if (key) {
             headers['Authorization'] = `Bearer ${key}`;
         }
@@ -118,28 +153,27 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (line.trim().startsWith('data: ')) {
                         const dataStr = line.trim().slice(6);
                         if (dataStr === '[DONE]') continue;
+                        let data;
                         try {
-                            const data = JSON.parse(dataStr);
-                            if (data.error) throw new Error(data.error.message || data.error);
-                            if (data.choices && data.choices[0].delta && data.choices[0].delta.content) {
-                                aiText += data.choices[0].delta.content;
-                                contentDiv.innerHTML = renderMarkdown(aiText);
-                                messagesArea.scrollTop = messagesArea.scrollHeight;
-                            }
-                            
-                            document.getElementById('debug-req-id').textContent = `${data.id || '-'}`;
-                            document.getElementById('debug-latency').textContent = `${Date.now() - startTime}ms`;
+                            data = JSON.parse(dataStr);
                         } catch (e) {
-                            if (e.message !== "Unexpected end of JSON input" && !e.message.includes("JSON")) {
-                                throw e; // Rethrow if it's our own Gateway error
-                            }
+                            continue;
                         }
+                        if (data.error) throw new Error(data.error.message || data.error);
+                        if (data.choices && data.choices[0].delta && data.choices[0].delta.content) {
+                            aiText += data.choices[0].delta.content;
+                            contentDiv.innerHTML = renderMarkdown(aiText);
+                            messagesArea.scrollTop = messagesArea.scrollHeight;
+                        }
+
+                        document.getElementById('debug-req-id').textContent = `${data.id || '-'}`;
+                        document.getElementById('debug-latency').textContent = `${Date.now() - startTime}ms`;
                     }
                 }
             }
             messages.push({ role: 'assistant', content: aiText });
         } catch (error) {
-            contentDiv.innerHTML = `<span style="color:var(--negative)">${esc(error.message)}</span>`;
+            contentDiv.innerHTML = `<span class="error-text">${esc(error.message)}</span>`;
             document.getElementById('debug-req-id').textContent = 'Failed';
         }
     });
@@ -154,6 +188,8 @@ document.addEventListener('DOMContentLoaded', () => {
     async function fetchWorkers() {
         try {
             const res = await fetch('/workers', { headers: getHeaders() });
+            if (res.status === 401) throw new Error('Unauthorized — enter the Gateway API key in the sidebar');
+            if (res.status === 503) throw new Error('Gateway auth is not configured (set GATEWAY_API_KEYS)');
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             const tbody = document.getElementById('workers-tbody');
@@ -182,17 +218,25 @@ document.addEventListener('DOMContentLoaded', () => {
                 `;
             }).join('');
         } catch (e) {
-            console.error('Failed to fetch workers', e);
+            const tbody = document.getElementById('workers-tbody');
+            tbody.innerHTML = `<tr class="empty-row"><td colspan="6" class="error-text">Unable to load workers (${esc(e.message)})</td></tr>`;
         }
     }
     document.getElementById('refresh-workers').addEventListener('click', fetchWorkers);
 
     // Metrics Dashboard
     async function fetchMetrics() {
+        const errEl = document.getElementById('metrics-error');
         try {
             const res = await fetch('/metrics', { headers: getHeaders() });
+            if (res.status === 401) throw new Error('Unauthorized — enter the Gateway API key in the sidebar');
+            if (res.status === 503) throw new Error('Gateway auth is not configured (set GATEWAY_API_KEYS)');
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
+            if (errEl) {
+                errEl.textContent = '';
+                errEl.hidden = true;
+            }
             document.getElementById('metric-total').textContent = data.total_requests;
             document.getElementById('metric-success').textContent = data.successful_requests;
             document.getElementById('metric-failed').textContent = data.failed_requests;
@@ -202,7 +246,10 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('metric-rate').textContent =
                 finished > 0 ? (data.successful_requests / finished * 100).toFixed(1) : '-';
         } catch (e) {
-            console.error('Failed to fetch metrics', e);
+            if (errEl) {
+                errEl.textContent = `Unable to load metrics (${e.message})`;
+                errEl.hidden = false;
+            }
         }
     }
     document.getElementById('refresh-metrics').addEventListener('click', fetchMetrics);

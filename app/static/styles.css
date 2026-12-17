@@ -319,6 +319,8 @@ tbody tr:hover { background: rgba(237, 237, 237, 0.03); }
 .metric-card.wide .metric-value { font-size: 48px; }
 .metric-card.key .metric-value { color: var(--accent); }
 .metric-value.error { color: var(--negative); }
+.error-text { color: var(--negative); }
+.metrics-error { margin-bottom: 12px; }
 .metric-value .unit { margin-left: 4px; font-size: 16px; font-weight: 400; color: var(--text-muted); }
 
 /* Small screens */

@@ -13,7 +13,7 @@ class MockInferenceEngine(InferenceEngine):
         self.model_name = "mock-llm-1.0"
 
     async def generate(self, request: ChatCompletionRequest) -> Union[dict, AsyncGenerator[str, None]]:
-        tokens_to_gen = request.max_tokens or 50
+        tokens_to_gen = min(max(1, request.max_tokens or 50), 4096)
         req_id = f"chatcmpl-{uuid.uuid4().hex}"
         
         if request.stream:
