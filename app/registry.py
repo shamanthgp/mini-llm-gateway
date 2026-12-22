@@ -2,6 +2,7 @@ import time
 from typing import Optional, Dict, Any, List
 
 HEARTBEAT_TIMEOUT = 15.0
+REPLACED_AFTER = 7.5  # More than one missed 5s heartbeat
 MAX_WORKERS = 1000
 
 workers: Dict[str, Any] = {}
@@ -24,6 +25,7 @@ def update_worker_status(worker_name: str, host: str, port: int, status: str, ac
             raise RegistryFullError("Worker registry capacity reached")
         workers[worker_name] = {"inflight": 0}
 
+    now = time.time()
     workers[worker_name].update({
         "host": host,
         "port": port,
@@ -31,8 +33,34 @@ def update_worker_status(worker_name: str, host: str, port: int, status: str, ac
         "active_requests": active_requests,
         "model_name": model_name,
         "uptime": uptime,
-        "last_heartbeat": time.time()
+        "last_heartbeat": now
     })
+
+    # A restarted worker gets a new name. Drop the dead entry it replaced at the same
+    # address, but only once that entry is silent, so live workers are never evicted.
+    if status != "OFFLINE":
+        replaced = [
+            name for name, data in workers.items()
+            if name != worker_name and data["host"] == host and data["port"] == port
+            and (data["status"] == "OFFLINE" or now - data["last_heartbeat"] > REPLACED_AFTER)
+        ]
+        for name in replaced:
+            del workers[name]
+
+
+def is_alive(data: Dict[str, Any], now: float) -> bool:
+    return data["status"] != "OFFLINE" and now - data["last_heartbeat"] <= HEARTBEAT_TIMEOUT
+
+
+def get_workers_snapshot() -> Dict[str, Any]:
+    """Workers plus alive/total counts, judged at read time rather than at the last prune."""
+    now = time.time()
+    snapshot = {
+        name: data if is_alive(data, now) else {**data, "status": "OFFLINE"}
+        for name, data in workers.items()
+    }
+    alive = sum(data["status"] != "OFFLINE" for data in snapshot.values())
+    return {"workers": snapshot, "alive": alive, "total": len(snapshot)}
 
 
 def get_least_busy_worker(exclude: set = None) -> Optional[str]:
@@ -63,6 +91,12 @@ def release_worker(name: str):
 def mark_worker_offline(name: str):
     if name in workers:
         workers[name]["status"] = "OFFLINE"
+
+
+def mark_worker_degraded(name: str):
+    """The worker answered with an error: alive, but not routed to until its next heartbeat."""
+    if name in workers and workers[name]["status"] != "OFFLINE":
+        workers[name]["status"] = "degraded"
 
 
 def prune_stale_workers() -> List[str]:

@@ -112,7 +112,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         chatInput.value = '';
         appendMessage('user', text);
-        messages.push({ role: 'user', content: text });
+        const userMessage = { role: 'user', content: text };
+        messages.push(userMessage);
 
         const aiMsgDiv = appendMessage('assistant', '');
         const contentDiv = aiMsgDiv.querySelector('.content');
@@ -128,6 +129,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 body: JSON.stringify({
                     model: modelSelect.value,
                     messages: messages,
+                    max_tokens: 1024,
                     stream: true
                 })
             });
@@ -171,8 +173,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 }
             }
+            if (!aiText) throw new Error('The model returned an empty reply. Please try again.');
             messages.push({ role: 'assistant', content: aiText });
         } catch (error) {
+            // Keep unanswered turns out of the history sent with later requests
+            messages = messages.filter(m => m !== userMessage);
             contentDiv.innerHTML = `<span class="error-text">${esc(error.message)}</span>`;
             document.getElementById('debug-req-id').textContent = 'Failed';
         }
@@ -193,17 +198,17 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             const tbody = document.getElementById('workers-tbody');
-            tbody.innerHTML = '';
-            
+            document.getElementById('workers-alive').textContent = `${data.alive} of ${data.total} alive`;
+
             const entries = Object.entries(data.workers);
             if (entries.length === 0) {
-                tbody.innerHTML = '<tr class="empty-row"><td colspan="6">No workers registered</td></tr>';
+                tbody.innerHTML = '<tr class="empty-row"><td colspan="6">No workers registered. If workers are running, check that WORKER_SHARED_SECRET is set and matches the gateway.</td></tr>';
                 return;
             }
 
+            const statusClasses = { ready: 'status-ready', OFFLINE: 'status-offline' };
             tbody.innerHTML = entries.map(([name, w]) => {
-                const isReady = w.status === 'ready';
-                const statusClass = isReady ? 'status-ready' : 'status-offline';
+                const statusClass = statusClasses[w.status] || '';
                 const uptime = w.uptime ? `${(w.uptime / 60).toFixed(1)}m` : '-';
 
                 return `
@@ -218,6 +223,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 `;
             }).join('');
         } catch (e) {
+            document.getElementById('workers-alive').textContent = '-';
             const tbody = document.getElementById('workers-tbody');
             tbody.innerHTML = `<tr class="empty-row"><td colspan="6" class="error-text">Unable to load workers (${esc(e.message)})</td></tr>`;
         }

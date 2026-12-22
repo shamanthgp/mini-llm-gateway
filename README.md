@@ -4,7 +4,7 @@ MiniLLM Gateway is a lightweight, distributed API Gateway for Large Language Mod
 
 ## Features
 - **Least-Busy Request Routing**: The Gateway routes incoming requests to the worker with the smallest queue depth.
-- **Worker Registry & Failover**: Workers send 5-second heartbeats. If a worker goes offline or returns an error, the gateway instantly marks it offline and retries on another worker.
+- **Worker Registry & Failover**: Workers send 5-second heartbeats and announce a clean shutdown. An unreachable worker is marked `OFFLINE`; one that returns an error is marked `degraded` (still alive, but skipped until its next heartbeat). Either way the request is retried on another worker. A worker that dies silently is marked `OFFLINE` after 15 seconds.
 - **Real-Time Streaming**: Full support for Server-Sent Events (SSE). The gateway proxies streaming chunks instantly back to the client.
 - **Global Metrics**: Tracks latency, active requests, successes, and failures across the entire cluster.
 - **Web Dashboard**: An out-of-the-box UI served natively by FastAPI to monitor workers and chat with models.
@@ -14,7 +14,7 @@ MiniLLM Gateway is a lightweight, distributed API Gateway for Large Language Mod
 ## API Endpoints Exposed
 - `GET /` - Serves the built-in web dashboard.
 - `GET /metrics` - Returns global metrics (latency, active requests, success/fail counts).
-- `GET /workers` - Returns the real-time status and metadata of all registered worker nodes.
+- `GET /workers` - Returns the status and metadata of all registered worker nodes, plus `alive` and `total` counts.
 - `POST /v1/chat/completions` - OpenAI-compatible endpoint. Routes requests to the least-busy worker and supports SSE streaming (`stream: true`).
 
 ---

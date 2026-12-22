@@ -35,6 +35,7 @@ async def lifespan(app: FastAPI):
             await task
         except asyncio.CancelledError:
             pass
+        await announce_offline()
 
 
 app = FastAPI(title="Mini LLM Gateway Worker", lifespan=lifespan)
@@ -83,27 +84,40 @@ async def generate(request: ChatCompletionRequest, response: Response):
         raise
 
 
+async def post_heartbeat(client: httpx.AsyncClient, status: str, timeout: float = 5.0):
+    secret = settings.worker_shared_secret.strip()
+    if secret in INSECURE_WORKER_SECRETS:
+        return
+
+    host = settings.worker_host if settings.worker_host != "0.0.0.0" else socket.gethostname()
+    payload = {
+        "worker_name": WORKER_NAME,
+        "host": host,
+        "port": settings.worker_port,
+        "status": status,
+        "active_requests": active_requests,
+        "model_name": "dynamic",
+        "uptime": time.time() - start_time
+    }
+    headers = {"X-Worker-Secret": secret}
+    response = await client.post(f"{settings.worker_gateway_url}/worker/heartbeat", json=payload, headers=headers, timeout=timeout)
+    response.raise_for_status()
+
+
+async def announce_offline():
+    """Tell the gateway we are leaving so it need not wait for the heartbeat timeout."""
+    try:
+        async with httpx.AsyncClient() as client:
+            await post_heartbeat(client, "OFFLINE", timeout=2.0)
+    except Exception as e:
+        print(f"[{WORKER_NAME}] Failed to announce shutdown: {e}")
+
+
 async def send_heartbeat():
     async with httpx.AsyncClient() as client:
         while True:
             try:
-                secret = settings.worker_shared_secret.strip()
-                if secret in INSECURE_WORKER_SECRETS:
-                    await asyncio.sleep(5)
-                    continue
-
-                host = settings.worker_host if settings.worker_host != "0.0.0.0" else socket.gethostname()
-                payload = {
-                    "worker_name": WORKER_NAME,
-                    "host": host,
-                    "port": settings.worker_port,
-                    "status": "ready",
-                    "active_requests": active_requests,
-                    "model_name": "dynamic",
-                    "uptime": time.time() - start_time
-                }
-                headers = {"X-Worker-Secret": secret}
-                await client.post(f"{settings.worker_gateway_url}/worker/heartbeat", json=payload, headers=headers, timeout=5.0)
+                await post_heartbeat(client, "ready")
             except asyncio.CancelledError:
                 raise
             except Exception as e:

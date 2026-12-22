@@ -45,7 +45,7 @@
                 <header class="view-header">
                     <h2>Chat</h2>
                     <div class="header-actions">
-                        <input type="text" id="model-select" class="field mono" value="gpt-4o" aria-label="Model" spellcheck="false" title="gpt-3.5-turbo routes to the mock engine, ollama-* to Ollama, anything else to the cloud API">
+                        <input type="text" id="model-select" class="field mono" value="qwen/qwen3.8-27b" aria-label="Model" spellcheck="false" title="gpt-3.5-turbo routes to the mock engine, ollama-* to Ollama, anything else to the cloud API">
                         <button id="clear-btn" class="btn">Clear chat</button>
                     </div>
                 </header>
@@ -80,7 +80,10 @@
             <section id="workers-view" class="view hidden">
                 <header class="view-header">
                     <h2>Workers</h2>
-                    <button id="refresh-workers" class="btn">Refresh</button>
+                    <div class="header-actions">
+                        <span id="workers-alive" class="mono">-</span>
+                        <button id="refresh-workers" class="btn">Refresh</button>
+                    </div>
                 </header>
                 <div class="view-body">
                     <div class="table-container panel">
@@ -141,6 +144,6 @@
             </section>
         </main>
     </div>
-    <script src="/static/script.js?v=2"></script>
+    <script src="/static/script.js?v=4"></script>
 </body>
 </html>

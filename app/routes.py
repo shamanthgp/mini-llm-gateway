@@ -58,7 +58,7 @@ async def get_metrics():
 
 @router.get("/workers", dependencies=[Depends(verify_client_key)])
 async def get_workers():
-    return {"workers": registry.workers}
+    return registry.get_workers_snapshot()
 
 
 @router.post("/worker/heartbeat", dependencies=[Depends(verify_worker)])
@@ -117,7 +117,7 @@ async def chat_completions(request: ChatCompletionRequest):
                 logger.warning("Worker %s returned status %s", worker_name, response.status_code)
                 if is_stream:
                     await response.aclose()
-                registry.mark_worker_offline(worker_name)
+                registry.mark_worker_degraded(worker_name)
                 registry.release_worker(worker_name)
                 last_error_msg = "Upstream worker unavailable"
                 last_status = 502
